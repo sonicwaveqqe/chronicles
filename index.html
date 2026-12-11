@@ -74,11 +74,14 @@ section{background:var(--panel);border:1px solid var(--line);outline:1px solid #
 <style>.chart{display:flex;align-items:flex-end;gap:3px;height:170px;margin-top:10px}.col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:11px;color:var(--dim)}.col i{display:block;width:100%;background:#6d5a30}.col:last-child i{background:var(--gold)}.col span{white-space:nowrap}</style>
 <section><h2 data-en="Progress">Рост</h2><div class="row"><select id="gEx" aria-label="exercise"></select><select id="gBy" aria-label="step"></select></div><div class="chart" id="chart"></div></section>
 <style>details{border-bottom:1px solid #26282a}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}#records details .stat{border:0}#records details p{margin:0 0 6px;display:flex;justify-content:space-between}</style>
-<section><h2 data-en="Max reps in one set">Рекорды за подход</h2><form id="recForm"><div class="row"><select id="recEx" aria-label="Упражнение для рекорда"></select></div>
-<div class="row"><input id="recReps" type="number" inputmode="numeric" min="1" max="100000" placeholder="максимум за подход" data-en-ph="max in one set" aria-label="Максимум за подход"><button class="fix" id="recSave" disabled data-en="Save">Записать</button></div></form>
+<section><h2 data-en="Records">Рекорды</h2><form id="recForm"><div class="row"><select id="recEx" aria-label="Упражнение для рекорда"></select><select id="recTime" aria-label="Время"></select></div>
+<div class="row" id="recMinRow" hidden><input id="recMin" type="number" inputmode="numeric" min="1" max="1440" placeholder="минут" data-en-ph="minutes" aria-label="Минуты"></div>
+<div class="row"><input id="recReps" type="number" inputmode="numeric" min="1" max="100000" placeholder="повторений" data-en-ph="reps" aria-label="Повторений"><button class="fix" id="recSave" disabled data-en="Save">Записать</button></div></form>
 <div id="records"></div></section>
 
 <style>.fold{border:0}.fold>summary{display:flex;justify-content:space-between;align-items:center;color:var(--gold)}.fold>summary h2{margin:0}.fold>summary::after{content:"▸";font-size:22px}.fold[open]>summary::after{content:"▾"}.fold[open]>summary{margin-bottom:12px}</style>
+<style>.ach{display:grid;grid-template-columns:1fr 1fr;gap:8px}.badge{border:1px solid var(--line);padding:8px;text-align:center;color:var(--dim);font-size:14px;line-height:1.25}.badge b{display:block;font-size:16px;font-weight:500}.badge.got{border-color:var(--gold);color:#f6e6b8;background:#241f16}.badge.got b::before{display:block;width:26px;height:26px;margin:0 auto 4px}</style>
+<section><details class="fold"><summary><h2 data-en="Achievements">Достижения</h2><span class="dim" id="achCount" style="margin-left:auto;margin-right:10px"></span></summary><div class="ach" id="ach"></div></details></section>
 <section><details class="fold"><summary><h2 data-en="New challenge">Новый вызов</h2></summary>
 <form id="chForm"><div class="row"><select id="chEx" aria-label="exercise"></select><select id="chDays" aria-label="duration"></select></div>
 <div class="row"><input id="chGoal" type="number" inputmode="numeric" min="1" placeholder="цель, повторений" data-en-ph="goal, reps"><button class="fix" id="chAdd" disabled data-en="Accept">Принять</button></div></form></details></section>
@@ -212,13 +215,13 @@ function extras(all,names,active){
   options($('gBy'),[['week',L('по неделям','weekly')],['month',L('по месяцам','monthly')]],'week');
   $('chAdd').disabled=false;
   const today=iso(new Date()),f=d=>d.split('-').reverse().slice(0,2).join('.');
-  const cards=[...challenges()].reverse().map(c=>{
+  const cards=challenges().filter(c=>!c.hidden).reverse().map(c=>{
     const got=done(c,all),left=Math.max(0,c.goal-got),days=Math.round((new Date(c.to)-new Date(today))/864e5)+1;
     const box=el('div',null,'chal'),bar=el('div',null,'prog'),fill=el('i');
     fill.style.width=Math.min(100,got/c.goal*100)+'%';bar.append(fill);
     const state=!left?L('Вызов пройден!','Challenge complete!'):days<1?L('Время вышло, не хватило ','Time is up, short by ')+left
       :L(`Осталось ${left} · дней: ${days} · по ${Math.ceil(left/days)} в день`,`${left} left · days: ${days} · ${Math.ceil(left/days)} a day`);
-    box.append(row(`${c.ex?names[c.ex]||'?':'TOTAL'}: ${got} / ${c.goal}`,el('span',f(c.from)+'–'+f(c.to)+' ','dim'),delButton(()=>write('challenges',challenges().filter(x=>x.id!==c.id)))),bar,el('div',state,left?'dim':'dim cupi'));
+    box.append(row(`${c.ex?names[c.ex]||'?':'TOTAL'}: ${got} / ${c.goal}`,el('span',f(c.from)+'–'+f(c.to)+' ','dim'),delButton(()=>write('challenges',left?challenges().filter(x=>x.id!==c.id):challenges().map(x=>x.id===c.id?{...x,hidden:true}:x)))),bar,el('div',state,left?'dim':'dim cupi'));
     return box;
   });
   $('chList').replaceChildren(...(cards.length?cards:[el('p',L('Брось себе вызов во вкладке «Профиль».','Set a challenge in the Profile tab.'),'dim')]));
@@ -231,6 +234,26 @@ function extras(all,names,active){
   }
   const max=Math.max(1,...points.map(x=>x[1]));
   $('chart').replaceChildren(...points.map(([label,n])=>{const c=el('div',null,'col'),b=el('i');b.style.height=n/max*120+'px';c.append(el('span',n||''),b,el('span',label));return c}));
+}
+const RANKS=[[100,'Новобранец','Recruit'],[500,'Страж','Guard'],[1000,'Наёмник','Sellsword'],[2500,'Витязь','Knight'],[5000,'Ветеран','Veteran'],[10000,'Чемпион','Champion'],[25000,'Ярл','Jarl'],[50000,'Легенда','Legend']];
+const tl=m=>m%60===0?m/60+L(' ч',' h'):m+L(' мин',' min');
+function badges(list,chs){
+  const days={};list.forEach(e=>days[e.d]=(days[e.d]||0)+e.n);
+  const next=(d,k)=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()+k);return iso(x)};
+  let streak=0;Object.keys(days).forEach(d=>{if(!days[next(d,-1)]){let n=1;while(days[next(d,n)])n++;streak=Math.max(streak,n)}});
+  const groups=[
+    [streak,L('Дней подряд','Days in a row'),[[3,'Искра','Spark'],[7,'Железная неделя','Iron week'],[14,'Несгибаемый','Unbending'],[30,'Месяц стали','Month of steel'],[100,'Вечное пламя','Eternal flame']]],
+    [Object.keys(days).length,L('Тренировок','Workouts'),[[1,'Первый шаг','First step'],[10,'Новобранец','Recruit'],[50,'Закалённый','Hardened'],[100,'Ветеран','Veteran'],[365,'Легенда','Legend']]],
+    [list.reduce((x,e)=>x+e.n,0),L('Повторений всего','Total reps'),[[1000,'Первая тысяча','First thousand'],[5000,'Молот','Hammer'],[10000,'Десять тысяч','Ten thousand'],[50000,'Титан','Titan'],[100000,'Полубог','Demigod']]],
+    [Math.max(0,...Object.values(days)),L('Повторений за день','Reps in a day'),[[100,'Сотня','The hundred'],[300,'Спартанец','Spartan'],[500,'Берсерк','Berserker'],[1000,'Неистовый','Unstoppable']]],
+    [chs.filter(c=>done(c,list)>=c.goal).length,L('Вызовов пройдено','Challenges done'),[[1,'Слово сдержано','Word kept'],[5,'Охотник','Hunter'],[10,'Покоритель','Conqueror'],[25,'Чемпион','Champion']]]
+  ];
+  const general=groups.flatMap(([value,what,steps])=>steps.map(([goal,ru,en])=>({name:L(ru,en),what,goal,value,got:value>=goal})));
+  // по упражнению: все открытые звания и одно ближайшее закрытое
+  const per=exercises().map(e=>({e,total:list.reduce((x,i)=>x+(i.ex===e.id?i.n:0),0)})).filter(x=>!x.e.hidden||x.total>0)
+    .flatMap(({e,total})=>{let seen=false;return RANKS.map(([goal,ru,en])=>{const got=total>=goal,hide=!got&&seen;if(!got)seen=true;
+      return{name:e.name+' · '+L(ru,en),what:L('Повторений','Reps'),goal,value:total,got,hide,ex:true}})});
+  return [...general,...per];
 }
 function render(){
   translate();
@@ -261,19 +284,21 @@ function render(){
   $('recEx').replaceChildren(...active.map(e=>new Option(e.name,e.id)));
   if(active.some(e=>e.id===rs))$('recEx').value=rs;
   $('recSave').disabled=!active.length;
+  options($('recTime'),[['0',L('за подход','one set')],...[1,5,10,15,30,60].map(m=>[String(m),tl(m)]),['x',L('своё время…','custom time…')]],'0');
+  $('recMinRow').hidden=$('recTime').value!=='x';
   const open=new Set([...$('records').querySelectorAll('details[open]')].map(x=>x.dataset.id));
   const short=d=>d.split('-').reverse().join('.');
-  const rec=active.map(e=>{
+  const recs=docs.records?.items||[];
+  const rec=active.flatMap(e=>[...new Set(recs.filter(i=>i.ex===e.id).map(i=>i.m||0))].sort((x,y)=>x-y).map(m=>{
     const steps=[];
-    (docs.records?.items||[]).filter(i=>i.ex===e.id).sort((x,y)=>x.d.localeCompare(y.d)||x.t-y.t).forEach(i=>{if(!steps.length||i.n>steps[steps.length-1].n)steps.push(i)});
-    if(!steps.length)return null;
+    recs.filter(i=>i.ex===e.id&&(i.m||0)===m).sort((x,y)=>x.d.localeCompare(y.d)||x.t-y.t).forEach(i=>{if(!steps.length||i.n>steps[steps.length-1].n)steps.push(i)});
     const best=steps[steps.length-1],box=el('details'),head=el('summary'),gain=best.n-steps[0].n;
-    box.dataset.id=e.id;box.open=open.has(e.id);
-    head.append(row(e.name,el('span',(gain?'+'+gain+L(' с начала · ',' since start · '):'')+short(best.d)+' ','dim'),el('span',best.n,'big')));
+    box.dataset.id=e.id+'|'+m;box.open=open.has(box.dataset.id);
+    head.append(row(m?e.name+' · '+tl(m):e.name,el('span',(gain?'+'+gain+L(' с начала · ',' since start · '):'')+short(best.d)+' ','dim'),el('span',best.n,'big')));
     box.append(head,...[...steps].reverse().map(i=>{const p=el('p',null,'dim');const right=el('span',i.n+' ');right.append(delButton(()=>write('records',docs.records.items.filter(r=>r.id!==i.id))));p.append(el('span',short(i.d)),right);return p}));
     return box;
-  }).filter(Boolean);
-  $('records').replaceChildren(...(rec.length?[...rec,el('p',L('Нажми на упражнение, чтобы увидеть, как рос рекорд.','Tap an exercise to see its progress.'),'dim')]:[el('p',L('Впиши свой лучший подход, и начнём отслеживать.','Enter your best set to start tracking.'),'dim')]));
+  }));
+  $('records').replaceChildren(...(rec.length?[...rec,el('p',L('Нажми на рекорд, чтобы увидеть, как он рос.','Tap a record to see its progress.'),'dim')]:[el('p',L('Впиши свой лучший результат, и начнём отслеживать.','Enter your best result to start tracking.'),'dim')]));
 
   const h=[...all].sort((x,y)=>y.d.localeCompare(x.d)||y.t-x.t).slice(0,15).map(e=>row(`${names[e.ex]||'?'}: ${e.n}`,
     el('span',e.d.split('-').reverse().slice(0,2).join('.')+' ','dim'),
@@ -281,6 +306,14 @@ function render(){
   $('hist').replaceChildren(...(h.length?h:[el('p',L('Пока пусто.','Nothing yet.'),'dim')]));
 
   $('list').replaceChildren(...active.map(e=>row(e.name,delButton(()=>write('exercises',exercises().map(i=>i.id===e.id?{...i,hidden:true}:i))))));
+  const list=badges(all,challenges());
+  $('achCount').textContent=list.filter(x=>x.got).length+' / '+list.length;
+  const cards=[];
+  list.filter(x=>!x.hide).forEach(x=>{
+    if(x.ex&&!cards.some(c=>c.dataset.sep)){const h=el('div',L('По упражнениям','By exercise'),'dim');h.dataset.sep='1';h.style.gridColumn='1/-1';cards.push(h)}
+    const c=el('div',null,x.got?'badge got':'badge');c.append(el('b',x.name,x.got?'cupi':''),el('span',x.what+': '+(x.got?x.goal:x.value+' / '+x.goal)));cards.push(c);
+  });
+  $('ach').replaceChildren(...cards);
   extras(all,names,active);
   profile(all,names);
 }
@@ -292,18 +325,23 @@ $('logForm').onsubmit=ev=>{
   $('toast').hidden=true;checkRecords(ex,n,d);
   const finished=challenges().some(c=>done(c,entries())<c.goal&&done(c,[...entries(),{ex,n,d}])>=c.goal);
   if(finished)toast(($('toast').hidden?'':$('toast').textContent+'\n')+L('Вызов пройден!','Challenge complete!'));
+  const had=new Set(badges(entries(),challenges()).filter(x=>x.got).map(x=>x.name));
+  const opened=badges([...entries(),{ex,n,d}],challenges()).filter(x=>x.got&&!had.has(x.name)).map(x=>x.name);
+  if(opened.length)toast(($('toast').hidden?'':$('toast').textContent+'\n')+L('Достижение: ','Achievement: ')+opened.join(', '));
   write(k,[...(docs[k]?.items||[]),{id:uid(),ex,n,d,t:Date.now()}]);
   $('reps').value='';note('');
   $('save').textContent=L('Занесено: +','Added: +')+n;setTimeout(()=>$('save').textContent=L('Занести в хроники','Add to chronicle'),1500);
 };
+$('recTime').onchange=()=>render();
 $('recForm').onsubmit=ev=>{
   ev.preventDefault();
-  const n=Math.floor(+$('recReps').value),ex=$('recEx').value;
-  if(!ready||!ex||!(n>0&&n<=100000)){note(L('Впиши максимум за подход.','Enter your max set.'));return}
-  const list=docs.records?.items||[],best=Math.max(0,...list.filter(i=>i.ex===ex).map(i=>i.n));
+  const n=Math.floor(+$('recReps').value),ex=$('recEx').value,m=$('recTime').value==='x'?Math.floor(+$('recMin').value):+$('recTime').value;
+  if(!ready||!ex||!(n>0&&n<=100000)){note(L('Впиши результат в повторениях.','Enter the result in reps.'));return}
+  if(!(m>=0&&m<=1440)||($('recTime').value==='x'&&m<1)){note(L('Впиши время в минутах.','Enter the time in minutes.'));return}
+  const list=docs.records?.items||[],best=Math.max(0,...list.filter(i=>i.ex===ex&&(i.m||0)===m).map(i=>i.n));
   if(n<=best){$('recSave').textContent=L('Рекорд пока ','Record is still ')+best}
-  else{write('records',[...list,{id:uid(),ex,n,d:iso(new Date()),t:Date.now()}]);$('recSave').textContent=best?L('Новый рекорд!','New record!'):L('Записано','Saved');note('')}
-  $('recReps').value='';setTimeout(()=>$('recSave').textContent=L('Записать','Save'),2000);
+  else{write('records',[...list,{id:uid(),ex,n,d:iso(new Date()),t:Date.now(),...(m?{m}:{})}]);$('recSave').textContent=best?L('Новый рекорд!','New record!'):L('Записано','Saved');note('')}
+  $('recReps').value='';if(n>best)$('recMin').value='';setTimeout(()=>$('recSave').textContent=L('Записать','Save'),2000);
 };
 [...$('quick').children].forEach(b=>b.onclick=()=>{const add=parseInt(b.textContent);$('reps').value=add?(+$('reps').value||0)+add:''});
 $('gEx').onchange=$('gBy').onchange=()=>render();
@@ -343,7 +381,7 @@ $('bLoad').onclick=()=>{
   if(ex.length>exercises().length)write('exercises',ex);
   const num=x=>Number.isFinite(x)&&x>0,day=x=>/^\d{4}-\d\d-\d\d$/.test(x);
   Object.keys(src).filter(k=>/^log-\d{4}-\d\d$/.test(k)).forEach(k=>merge(k,i=>num(i.n)&&day(i.d)));
-  merge('records',i=>num(i.n)&&day(i.d));
+  merge('records',i=>num(i.n)&&day(i.d)&&(i.m==null||num(i.m)));
   merge('challenges',i=>num(i.goal)&&day(i.from)&&day(i.to));
   $('bText').value='';bSay(L('Восстановлено записей: ','Entries restored: ')+added);
 };
