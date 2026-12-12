@@ -79,7 +79,7 @@ section{background:var(--panel);border:1px solid var(--line);outline:1px solid #
 .rrow{padding:9px 12px;border-bottom:1px solid #1d2022}.rrow:last-child{border-bottom:0}
 .rrow>summary{display:grid;grid-template-columns:1fr 84px auto;gap:4px 10px;align-items:center}.rrow summary>*{min-width:0}
 .rl b{display:block;font-weight:500}.rr{text-align:right;min-width:44px}.rr .big{display:block;line-height:1}.gain{font-size:13px;color:var(--gold)}
-.rbar{grid-column:1/-1;height:4px;background:#000}.rbar i{display:block;height:100%;background:linear-gradient(90deg,#6d5a30,var(--gold))}.rrow>p{margin-top:6px!important}</style>
+.rbar{grid-column:1/-1;height:4px;background:#000}.rbar i{display:block;height:100%;background:linear-gradient(90deg,#6d5a30,var(--gold))}.rrow>p{margin-top:6px!important}.pace{margin-top:8px;color:var(--gold);letter-spacing:.08em;font-size:15px}</style>
 <section><h2 data-en="Records">Рекорды</h2>
 <button type="button" class="main" id="recToggle" aria-expanded="false"></button>
 <form id="recForm" hidden>
@@ -330,9 +330,12 @@ function render(){
       box.dataset.id=e.id+'|'+r.m;box.open=open.has(box.dataset.id);
       left.append(el('b',r.m?tl(r.m):L('За подход','One set')),el('span',short(r.best.d),'dim'));
       right.append(el('span',r.best.n,'big'));if(r.gain)right.append(el('span','+'+r.gain,'gain'));
-      fill.style.width=r.best.n/top*100+'%';bar.append(fill);
+      fill.style.width='100%';bar.append(fill);
       head.append(left,spark(r.steps),right,bar);
-      box.append(head,...[...r.steps].reverse().map(i=>{const q=el('p',null,'dim'),end=el('span',i.n+' ');end.append(delButton(()=>write('records',docs.records.items.filter(x=>x.id!==i.id))));q.append(el('span',short(i.d)),end);return q}));
+      const pace=n=>(n/r.m).toLocaleString(loc(),{maximumFractionDigits:1})+L(' / мин',' / min');
+      box.append(head);
+      if(r.m)box.append(el('div','PACING: '+pace(r.best.n),'pace'));
+      box.append(...[...r.steps].reverse().map(i=>{const q=el('p',null,'dim'),end=el('span',i.n+' ');end.append(delButton(()=>write('records',docs.records.items.filter(x=>x.id!==i.id))));q.append(el('span',short(i.d)+(r.m?' · '+pace(i.n):'')),end);return q}));
       card.append(box);
     });
     return card;
