@@ -74,9 +74,20 @@ section{background:var(--panel);border:1px solid var(--line);outline:1px solid #
 <style>.chart{display:flex;align-items:flex-end;gap:3px;height:170px;margin-top:10px}.col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:11px;color:var(--dim)}.col i{display:block;width:100%;background:#6d5a30}.col:last-child i{background:var(--gold)}.col span{white-space:nowrap}</style>
 <section><h2 data-en="Progress">Рост</h2><div class="row"><select id="gEx" aria-label="exercise"></select><select id="gBy" aria-label="step"></select></div><div class="chart" id="chart"></div></section>
 <style>details{border-bottom:1px solid #26282a}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}#records details .stat{border:0}#records details p{margin:0 0 6px;display:flex;justify-content:space-between}</style>
-<section><h2 data-en="Records">Рекорды</h2><form id="recForm"><div class="row"><select id="recEx" aria-label="Упражнение для рекорда"></select><select id="recTime" aria-label="Время"></select></div>
-<div class="row" id="recMinRow" hidden><input id="recMin" type="number" inputmode="numeric" min="1" max="1440" placeholder="минут" data-en-ph="minutes" aria-label="Минуты"></div>
-<div class="row"><input id="recReps" type="number" inputmode="numeric" min="1" max="100000" placeholder="повторений" data-en-ph="reps" aria-label="Повторений"><button class="fix" id="recSave" disabled data-en="Save">Записать</button></div></form>
+<style>.fl{display:block;margin-bottom:10px}.fl>span{display:block;color:var(--dim);font-size:14px;margin-bottom:4px}.fl select,.fl input{width:100%}#recForm{margin:12px 0 16px;padding:12px;border:1px solid var(--line);background:#101315}#recForm .row{margin:0}
+.rcard{border:1px solid var(--line);margin-bottom:10px;background:#101315}.rtitle{padding:8px 12px;color:var(--gold);border-bottom:1px solid #26282a;overflow-wrap:anywhere}
+.rrow{padding:9px 12px;border-bottom:1px solid #1d2022}.rrow:last-child{border-bottom:0}
+.rrow>summary{display:grid;grid-template-columns:1fr 84px auto;gap:4px 10px;align-items:center}.rrow summary>*{min-width:0}
+.rl b{display:block;font-weight:500}.rr{text-align:right;min-width:44px}.rr .big{display:block;line-height:1}.gain{font-size:13px;color:var(--gold)}
+.rbar{grid-column:1/-1;height:4px;background:#000}.rbar i{display:block;height:100%;background:linear-gradient(90deg,#6d5a30,var(--gold))}.rrow>p{margin-top:6px!important}</style>
+<section><h2 data-en="Records">Рекорды</h2>
+<button type="button" class="main" id="recToggle" aria-expanded="false"></button>
+<form id="recForm" hidden>
+<label class="fl"><span data-en="Exercise">Упражнение</span><select id="recEx"></select></label>
+<label class="fl"><span data-en="Time limit">На какое время</span><select id="recTime"></select></label>
+<label class="fl" id="recMinRow" hidden><span data-en="Minutes">Минут</span><input id="recMin" type="number" inputmode="numeric" min="1" max="1440"></label>
+<label class="fl"><span data-en="Result, reps">Результат, повторений</span><div class="row"><input id="recReps" type="number" inputmode="numeric" min="1" max="100000"><button class="fix" id="recSave" disabled data-en="Save">Записать</button></div></label>
+</form>
 <div id="records"></div></section>
 
 <style>.fold{border:0}.fold>summary{display:flex;justify-content:space-between;align-items:center;color:var(--gold)}.fold>summary h2{margin:0}.fold>summary::after{content:"▸";font-size:22px}.fold[open]>summary::after{content:"▾"}.fold[open]>summary{margin-bottom:12px}</style>
@@ -255,6 +266,13 @@ function badges(list,chs){
       return{name:e.name+' · '+L(ru,en),what:L('Повторений','Reps'),goal,value:total,got,hide,ex:true}})});
   return [...general,...per];
 }
+let recMsg='';
+function syncRec(){
+  const open=!$('recForm').hidden;
+  $('recToggle').textContent=recMsg||(open?L('Закрыть','Close'):L('＋ Новый рекорд','+ New record'));
+  $('recToggle').setAttribute('aria-expanded',open);
+  $('recToggle').disabled=!exercises().some(e=>!e.hidden);
+}
 function render(){
   translate();
   if(!ready)return;
@@ -286,18 +304,39 @@ function render(){
   $('recSave').disabled=!active.length;
   options($('recTime'),[['0',L('за подход','one set')],...[1,5,10,15,30,60].map(m=>[String(m),tl(m)]),['x',L('своё время…','custom time…')]],'0');
   $('recMinRow').hidden=$('recTime').value!=='x';
+  syncRec();
   const open=new Set([...$('records').querySelectorAll('details[open]')].map(x=>x.dataset.id));
   const short=d=>d.split('-').reverse().join('.');
   const recs=docs.records?.items||[];
-  const rec=active.flatMap(e=>[...new Set(recs.filter(i=>i.ex===e.id).map(i=>i.m||0))].sort((x,y)=>x-y).map(m=>{
-    const steps=[];
-    recs.filter(i=>i.ex===e.id&&(i.m||0)===m).sort((x,y)=>x.d.localeCompare(y.d)||x.t-y.t).forEach(i=>{if(!steps.length||i.n>steps[steps.length-1].n)steps.push(i)});
-    const best=steps[steps.length-1],box=el('details'),head=el('summary'),gain=best.n-steps[0].n;
-    box.dataset.id=e.id+'|'+m;box.open=open.has(box.dataset.id);
-    head.append(row(m?e.name+' · '+tl(m):e.name,el('span',(gain?'+'+gain+L(' с начала · ',' since start · '):'')+short(best.d)+' ','dim'),el('span',best.n,'big')));
-    box.append(head,...[...steps].reverse().map(i=>{const p=el('p',null,'dim');const right=el('span',i.n+' ');right.append(delButton(()=>write('records',docs.records.items.filter(r=>r.id!==i.id))));p.append(el('span',short(i.d)),right);return p}));
-    return box;
-  }));
+  const svgEl=(t,at)=>{const x=document.createElementNS('http://www.w3.org/2000/svg',t);Object.entries(at).forEach(([k,v])=>x.setAttribute(k,v));return x};
+  const spark=steps=>{
+    const W=84,H=28,svg=svgEl('svg',{viewBox:`0 0 ${W} ${H}`,width:W,height:H,'aria-hidden':'true'}),v=steps.map(x=>x.n),lo=Math.min(...v),hi=Math.max(...v);
+    const pts=v.map((n,i)=>[v.length>1?3+i*(W-6)/(v.length-1):W/2,hi===lo?H/2:H-3-(n-lo)/(hi-lo)*(H-6)]);
+    if(pts.length>1)svg.append(svgEl('polyline',{points:pts.map(q=>q.join(',')).join(' '),fill:'none',style:'stroke:#8a7440;stroke-width:1.5'}));
+    const last=pts[pts.length-1];svg.append(svgEl('circle',{cx:last[0],cy:last[1],r:3,style:'fill:#ffd76a'}));return svg;
+  };
+  const rec=active.map(e=>{
+    const ms=[...new Set(recs.filter(i=>i.ex===e.id).map(i=>i.m||0))].sort((x,y)=>x-y);
+    if(!ms.length)return null;
+    const rows=ms.map(m=>{
+      const steps=[];
+      recs.filter(i=>i.ex===e.id&&(i.m||0)===m).sort((x,y)=>x.d.localeCompare(y.d)||x.t-y.t).forEach(i=>{if(!steps.length||i.n>steps[steps.length-1].n)steps.push(i)});
+      return{m,steps,best:steps[steps.length-1],gain:steps[steps.length-1].n-steps[0].n};
+    });
+    const top=Math.max(...rows.map(r=>r.best.n)),card=el('div',null,'rcard');
+    card.append(el('div',e.name,'rtitle'));
+    rows.forEach(r=>{
+      const box=el('details',null,'rrow'),head=el('summary'),left=el('div',null,'rl'),right=el('div',null,'rr'),bar=el('div',null,'rbar'),fill=el('i');
+      box.dataset.id=e.id+'|'+r.m;box.open=open.has(box.dataset.id);
+      left.append(el('b',r.m?tl(r.m):L('За подход','One set')),el('span',short(r.best.d),'dim'));
+      right.append(el('span',r.best.n,'big'));if(r.gain)right.append(el('span','+'+r.gain,'gain'));
+      fill.style.width=r.best.n/top*100+'%';bar.append(fill);
+      head.append(left,spark(r.steps),right,bar);
+      box.append(head,...[...r.steps].reverse().map(i=>{const q=el('p',null,'dim'),end=el('span',i.n+' ');end.append(delButton(()=>write('records',docs.records.items.filter(x=>x.id!==i.id))));q.append(el('span',short(i.d)),end);return q}));
+      card.append(box);
+    });
+    return card;
+  }).filter(Boolean);
   $('records').replaceChildren(...(rec.length?[...rec,el('p',L('Нажми на рекорд, чтобы увидеть, как он рос.','Tap a record to see its progress.'),'dim')]:[el('p',L('Впиши свой лучший результат, и начнём отслеживать.','Enter your best result to start tracking.'),'dim')]));
 
   const h=[...all].sort((x,y)=>y.d.localeCompare(x.d)||y.t-x.t).slice(0,15).map(e=>row(`${names[e.ex]||'?'}: ${e.n}`,
@@ -333,15 +372,18 @@ $('logForm').onsubmit=ev=>{
   $('save').textContent=L('Занесено: +','Added: +')+n;setTimeout(()=>$('save').textContent=L('Занести в хроники','Add to chronicle'),1500);
 };
 $('recTime').onchange=()=>render();
+$('recToggle').onclick=()=>{$('recForm').hidden=!$('recForm').hidden;recMsg='';syncRec()};
 $('recForm').onsubmit=ev=>{
   ev.preventDefault();
   const n=Math.floor(+$('recReps').value),ex=$('recEx').value,m=$('recTime').value==='x'?Math.floor(+$('recMin').value):+$('recTime').value;
   if(!ready||!ex||!(n>0&&n<=100000)){note(L('Впиши результат в повторениях.','Enter the result in reps.'));return}
   if(!(m>=0&&m<=1440)||($('recTime').value==='x'&&m<1)){note(L('Впиши время в минутах.','Enter the time in minutes.'));return}
   const list=docs.records?.items||[],best=Math.max(0,...list.filter(i=>i.ex===ex&&(i.m||0)===m).map(i=>i.n));
-  if(n<=best){$('recSave').textContent=L('Рекорд пока ','Record is still ')+best}
-  else{write('records',[...list,{id:uid(),ex,n,d:iso(new Date()),t:Date.now(),...(m?{m}:{})}]);$('recSave').textContent=best?L('Новый рекорд!','New record!'):L('Записано','Saved');note('')}
-  $('recReps').value='';if(n>best)$('recMin').value='';setTimeout(()=>$('recSave').textContent=L('Записать','Save'),2000);
+  if(n<=best){$('recSave').textContent=L('Рекорд пока ','Record is still ')+best;setTimeout(()=>$('recSave').textContent=L('Записать','Save'),2000);return}
+  note('');write('records',[...list,{id:uid(),ex,n,d:iso(new Date()),t:Date.now(),...(m?{m}:{})}]);
+  $('recReps').value='';$('recMin').value='';$('recForm').hidden=true;
+  recMsg=best?L('Новый рекорд!','New record!'):L('Записано','Saved');syncRec();
+  setTimeout(()=>{recMsg='';syncRec()},2000);
 };
 [...$('quick').children].forEach(b=>b.onclick=()=>{const add=parseInt(b.textContent);$('reps').value=add?(+$('reps').value||0)+add:''});
 $('gEx').onchange=$('gBy').onchange=()=>render();
